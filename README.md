@@ -86,8 +86,8 @@ impl Match {
 - `numbered` gives what a number stands for: U+FFFD for 0, a surrogate and a number beyond U+10FFFF, and windows-1252's character
   for 0x80 to 0x9F, so that `&#128;` is `€`.
 - `NameMatcher` is for a tokenizer. `push` takes the characters after a `&` one at a time, and says whether a longer name is
-  still possible; `longest` gives the longest so far. Input that ends in the middle of a name can go on later. After `LONGEST_NAME` characters it never
-  asks for more, which bounds a loop.
+  still possible; `longest` gives the longest so far. Input that ends in the middle of a name can go on later. After
+  `LONGEST_NAME` characters it never asks for more, which bounds a loop.
 
 There are no errors: the Standard gives every text a meaning. It also calls some references parse errors, and ampersnake does
 not report those.
