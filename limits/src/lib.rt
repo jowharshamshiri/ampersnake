@@ -1,0 +1,36 @@
+// Copyright 2026 The ampersnake contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! A crate that proves of itself that it does nothing but allocate (`specs/Allows.antt`), and calls all of ampersnake. Its
+//! proof fails if ampersnake does not say the same of its own functions.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use ampersnake::NameMatcher;
+
+pub fn there_and_back(text: &str) -> bool {
+    ampersnake::unescape_text(&ampersnake::escape_text(text)) == *text
+        && ampersnake::unescape_attribute(&ampersnake::escape_attribute(text)) == *text
+}
+
+pub fn escaped(c: char) -> usize {
+    let text = match ampersnake::text_escape(c) { Some(reference) => reference.len(), None => 1 };
+    let attribute = match ampersnake::attribute_escape(c) { Some(reference) => reference.len(), None => 1 };
+    if text < attribute { attribute } else { text }
+}
+
+pub fn read(text: &str, number: u32) -> Option<char> {
+    let mut matcher = NameMatcher::new();
+    for c in text.chars() {
+        if !matcher.push(c) {
+            break;
+        }
+    }
+    let found = matcher.longest()?;
+    if found.length() < text.len() || !found.ends_with_semicolon() {
+        return Some(ampersnake::numbered(number));
+    }
+    let characters = ampersnake::named(text)?;
+    if characters == found.characters() { characters.second() } else { Some(characters.first()) }
+}

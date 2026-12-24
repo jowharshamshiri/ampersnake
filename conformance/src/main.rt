@@ -1,0 +1,119 @@
+// Copyright 2026 The ampersnake contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! Runs ampersnake on every name of the HTML Standard's entities.json, and on html5lib-tests' cases of character references
+//! in text and in an attribute's value.
+
+#![dialect(Rust)]
+
+use ampersnake::{NameMatcher, named, unescape_attribute, unescape_text};
+use json::Value;
+use std::process::ExitCode;
+
+/// Each file of html5lib-tests, how many of its cases are run, and how many it has. The rest have
+/// no `&`.
+const FILES: [(&str, usize, usize); 6] = [
+    ("html5lib/entities.test", 80, 80),
+    ("html5lib/namedEntities.test", 4210, 4210),
+    ("html5lib/numericEntities.test", 336, 336),
+    ("html5lib/test1.test", 21, 69),
+    ("html5lib/test2.test", 9, 46),
+    ("html5lib/test4.test", 23, 85),
+];
+
+/// The value of the first attribute of `input`, as it is written, if that begins with a tag and has no `&` after the value.
+fn attribute(input: &str) -> Option<&str> {
+    let (tag, rest) = input.strip_prefix('<')?.split_once('=')?;
+    let (element, name) = tag.split_once(' ')?;
+    if !element.bytes().all(|b| b.is_ascii_alphabetic()) || !name.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return None;
+    }
+    let (value, end) = match rest.chars().next()? {
+        quote @ ('"' | '\'') => rest[1..].split_once(quote)?,
+        _ => rest.split_at(rest.find([' ', '>'])?),
+    };
+    if end.contains('&') { None } else { Some(value) }
+}
+
+/// The characters of the output, if it is nothing else.
+fn characters(output: &[Value]) -> Option<String> {
+    let mut text = String::new();
+    for token in output {
+        let token = token.list();
+        if token[0].text() != "Character" {
+            return None;
+        }
+        text.push_str(token[1].text());
+    }
+    Some(text)
+}
+
+/// What a case gives and what it should, or None if it is not one of those run.
+fn run(case: &Value) -> Option<(String, String)> {
+    let input = case.member("input")?.text();
+    let output = case.member("output")?.list();
+    if !input.contains('&') || case.member("initialStates").is_some() || case.member("doubleEscaped").is_some() {
+        return None;
+    }
+    if !input.contains('<') {
+        return Some((unescape_text(input), characters(output)?));
+    }
+    let value = attribute(input)?;
+    let attributes = output[0].list()[2].members();
+    Some((unescape_attribute(value), attributes[0].1.text().to_string()))
+}
+
+fn main() -> ExitCode {
+    let mut failed = 0;
+    let table = json::read("whatwg/entities.json");
+    let mut names = 0;
+    for (key, value) in table.members() {
+        let expected = value.member("characters").expect("characters").text();
+        let name = key.strip_prefix("&").expect("a name begins with &");
+        let mut matcher = NameMatcher::new();
+        for c in name.chars() {
+            matcher.push(c);
+        }
+        let mut found = [String::new(), String::new()];
+        for (text, characters) in found.iter_mut().zip([named(name), matcher.longest().map(|m| m.characters())]) {
+            if let Some(characters) = characters {
+                text.push(characters.first());
+                text.extend(characters.second());
+            }
+        }
+        let is_whole = matcher.longest().is_some_and(|m| m.length() == name.len() && m.ends_with_semicolon() == name.ends_with(';'));
+        if found[0] != expected || found[1] != expected || !is_whole
+            || unescape_text(key) != expected || unescape_attribute(key) != expected
+        {
+            println!("FAILED {key}: {found:?} and not {expected:?}");
+            failed += 1;
+        }
+        names += 1;
+    }
+    if names != 2231 {
+        println!("FAILED entities.json: {names} names and not 2231");
+        failed += 1;
+    }
+    println!("whatwg/entities.json: {names} names");
+
+    for (path, expected_run, expected_all) in FILES {
+        let file = json::read(path);
+        let cases = file.member("tests").expect("tests").list();
+        let mut count = 0;
+        for case in cases {
+            if let Some((given, expected)) = run(case) {
+                count += 1;
+                if given != expected {
+                    println!("FAILED {path}: {:?}: {given:?} and not {expected:?}", case.member("description"));
+                    failed += 1;
+                }
+            }
+        }
+        if count != expected_run || cases.len() != expected_all {
+            println!("FAILED {path}: {count} cases of {} and not {expected_run} of {expected_all}", cases.len());
+            failed += 1;
+        }
+        println!("{path}: {count} cases");
+    }
+    if failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
