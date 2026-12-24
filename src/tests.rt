@@ -1,0 +1,185 @@
+// Copyright 2026 The ampersnake contributors
+// SPDX-License-Identifier: Apache-2.0
+
+use crate::table;
+use crate::{LONGEST_NAME, NameMatcher};
+use crate::{attribute_escape, escape_attribute, escape_text, named, numbered, text_escape, unescape_attribute, unescape_text};
+
+#[test]
+#[partial]
+fn text_is_escaped() {
+    assert!(escape_text("a < b && c > \"d\" 'e'\u{a0}é") == "a &lt; b &amp;&amp; c &gt; \"d\" 'e'&nbsp;é");
+    assert!(escape_text("") == "");
+}
+
+#[test]
+#[partial]
+fn attributes_are_escaped() {
+    assert!(escape_attribute("a < b && c > \"d\" 'e'\u{a0}é") == "a &lt; b &amp;&amp; c &gt; &quot;d&quot; &#39;e&#39;&nbsp;é");
+    assert!(attribute_escape('"') == Some("&quot;"));
+    assert!(text_escape('"') == None);
+}
+
+#[test]
+#[partial]
+fn only_the_single_quote_differs_from_the_standard() {
+    let mut number: u32 = 0;
+    while number < 0x3000 {
+        if let Some(c) = char::from_u32(number) {
+            let mut alone = String::new();
+            alone.push(c);
+            let whole = escape_attribute(&alone);
+            match attribute_escape(c) {
+                Some(reference) => assert!(c != '\'' && whole == reference),
+                None => assert!(whole == if c == '\'' { "&#39;" } else { alone.as_str() }),
+            }
+        }
+        number += 1;
+    }
+}
+
+#[test]
+#[partial]
+fn escaped_text_reads_back() {
+    let text = "&amp; &lt &#38; & < > \" ' \u{a0} \u{1f40d} &notit; &copy=1 \0\u{85}\r\n";
+    assert!(unescape_text(&escape_text(text)) == text);
+    assert!(unescape_attribute(&escape_attribute(text)) == text);
+}
+
+#[test]
+#[partial]
+fn names_stand_for_characters() {
+    assert!(unescape_text("&lt;p&gt; &eacute;&hearts;") == "<p> é♥");
+    assert!(unescape_attribute("&lt;p&gt; &eacute;&hearts;") == "<p> é♥");
+    assert!(unescape_text("&AMP;&Eacute;") == "&É");
+}
+
+#[test]
+#[partial]
+fn some_names_stand_for_two_characters() {
+    assert!(unescape_text("&NotEqualTilde;|&fjlig;") == "\u{2242}\u{338}|fj");
+    let Some(both) = named("NotEqualTilde;") else { panic!("a name") };
+    assert!(both.first() == '\u{2242}' && both.second() == Some('\u{338}'));
+    let Some(one) = named("amp;") else { panic!("a name") };
+    assert!(one.first() == '&' && one.second() == None);
+}
+
+#[test]
+#[partial]
+fn old_names_need_no_semicolon() {
+    assert!(unescape_text("&ampx &copy2026 &lt") == "&x ©2026 <");
+    assert!(unescape_text("&hearts &hearts") == "&hearts &hearts");
+}
+
+#[test]
+#[partial]
+fn the_longest_name_counts() {
+    assert!(unescape_text("&notin; &notit; &notin &not;in;") == "∉ ¬it; ¬in ¬in;");
+    assert!(unescape_text("&CounterClockwiseContourIntegral;") == "∳");
+}
+
+#[test]
+#[partial]
+fn an_attribute_keeps_what_looks_like_a_parameter() {
+    assert!(unescape_attribute("?a=1&copy=2&notit&lt3&amp;b") == "?a=1&copy=2&notit&lt3&b");
+    assert!(unescape_attribute("&copy;=2 &copy &copy") == "©=2 © ©");
+    assert!(unescape_attribute("&notin;x") == "∉x");
+    assert!(unescape_text("?a=1&copy=2") == "?a=1©=2");
+}
+
+#[test]
+#[partial]
+fn numbers_stand_for_characters() {
+    assert!(unescape_text("&#233;&#xe9;&#XE9;&#0000233;&#128013;&#x1F40d;") == "éééé\u{1f40d}\u{1f40d}");
+    assert!(unescape_text("&#233 &#xe9g &#233&#233") == "é ég éé");
+    assert!(unescape_attribute("&#233=&#xe9g") == "é=ég");
+    assert!(unescape_text("&#65;;&#x41;;") == "A;A;");
+}
+
+#[test]
+#[partial]
+fn some_numbers_stand_for_others() {
+    assert!(numbered(0x80) == '€' && numbered(0x99) == '™' && numbered(0x9f) == 'Ÿ');
+    assert!(numbered(0x81) == '\u{81}' && numbered(0x7f) == '\u{7f}' && numbered(0xa0) == '\u{a0}');
+    assert!(numbered(0) == '\u{fffd}' && numbered(0xd7ff) == '\u{d7ff}');
+    assert!(numbered(0xd800) == '\u{fffd}' && numbered(0xdfff) == '\u{fffd}' && numbered(0xe000) == '\u{e000}');
+    assert!(numbered(0x10ffff) == '\u{10ffff}' && numbered(0x110000) == '\u{fffd}' && numbered(0xffffffff) == '\u{fffd}');
+    assert!(numbered(1) == '\u{1}' && numbered(0xfdd0) == '\u{fdd0}' && numbered(0xd) == '\r');
+    assert!(unescape_text("&#0;&#128;&#xD83D;") == "\u{fffd}€\u{fffd}");
+}
+
+#[test]
+#[partial]
+fn numbers_too_large_for_a_word_are_too_large() {
+    // 2^32 + 65 and 2^64 + 65 are no 'A'.
+    assert!(unescape_text("&#4294967361;&#x100000041;&#18446744073709551681;") == "\u{fffd}\u{fffd}\u{fffd}");
+}
+
+#[test]
+#[partial]
+fn other_ampersands_stay() {
+    let texts = ["&", "&;", "& ", "&&", "&#", "&#;", "&#x", "&#x;", "&#xg;", "&#a;", "&#-1;", "&é;", "&nosuch;", "&am", "&\0"];
+    for text in texts {
+        assert!(unescape_text(text) == text);
+        assert!(unescape_attribute(text) == text);
+    }
+    assert!(unescape_text("&&amp;&#&amp;&#x&lt;&no&gt;") == "&&&#&&#x<&no>");
+}
+
+#[test]
+#[partial]
+fn a_matcher_says_when_no_longer_name_is_possible() {
+    let mut matcher = NameMatcher::new();
+    assert!(matcher.longest() == None);
+    assert!(matcher.push('n') && matcher.push('o') && matcher.longest() == None);
+    assert!(matcher.push('t'));
+    let Some(found) = matcher.longest() else { panic!("a match") };
+    assert!(found.length() == 3 && found.characters().first() == '¬' && !found.ends_with_semicolon());
+    let mut other = matcher;
+    assert!(!other.push(';'));
+    let Some(closed) = other.longest() else { panic!("a match") };
+    assert!(closed.length() == 4 && closed.ends_with_semicolon());
+    assert!(!other.push(';') && other.longest() == Some(closed));
+    assert!(matcher.push('i') && !matcher.push('é') && !matcher.push('n'));
+    assert!(matcher.longest() == Some(found));
+}
+
+#[test]
+#[partial]
+fn a_matcher_asks_for_no_more_than_the_longest_name() {
+    let mut matcher = NameMatcher::new();
+    let mut taken: usize = 1;
+    for c in "CounterClockwiseContourIntegral;and more".chars() {
+        if !matcher.push(c) {
+            break;
+        }
+        taken = taken.wrapping_add(1);
+    }
+    assert!(taken == LONGEST_NAME);
+    let Some(found) = matcher.longest() else { panic!("a match") };
+    assert!(found.length() == LONGEST_NAME && found.characters().first() == '∳');
+}
+
+#[test]
+#[partial]
+fn names_are_whole() {
+    assert!(named("amp") == named("amp;") && named("amp") != None);
+    assert!(named("") == None && named("am") == None && named("ampx") == None && named("amp;x") == None);
+    assert!(named("&amp;") == None && named("hearts") == None && named("ampé") == None);
+}
+
+#[test]
+#[partial]
+fn every_name_of_the_table_is_found() {
+    for entry in 0..table::COUNT {
+        let (start, end) = (table::STARTS[entry] as usize, table::STARTS[entry + 1] as usize);
+        let mut name = String::new();
+        let Some(bytes) = table::NAMES.get(start..end) else { panic!("an entry without a name") };
+        for &byte in bytes {
+            name.push(byte as char);
+        }
+        let Some(found) = named(&name) else { panic!("no such name") };
+        assert!(found.first() == table::FIRST[entry]);
+        assert!(found.second().unwrap_or('\0') == table::SECOND[entry]);
+    }
+}

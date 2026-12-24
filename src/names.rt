@@ -1,0 +1,164 @@
+// Copyright 2026 The ampersnake contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! The named references: one looked up, and the longest that a text begins with.
+
+use crate::table;
+
+/// The most characters that a name has, its semicolon among them. A [`NameMatcher`] never asks for more.
+pub const LONGEST_NAME: usize = table::LONGEST;
+
+/// What a named reference stands for: one character or two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Characters {
+    first: char,
+    second: Option<char>,
+}
+
+impl Characters {
+    pub(crate) fn one(c: char) -> Characters {
+        Characters { first: c, second: None }
+    }
+
+    pub fn first(self) -> char {
+        self.first
+    }
+
+    pub fn second(self) -> Option<char> {
+        self.second
+    }
+}
+
+/// A name that a [`NameMatcher`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Match {
+    length: usize,
+    characters: Characters,
+    ends_with_semicolon: bool,
+}
+
+impl Match {
+    /// The length of the name, without `&` and with its semicolon if it has one. All its characters are ASCII.
+    pub fn length(self) -> usize {
+        self.length
+    }
+
+    pub fn characters(self) -> Characters {
+        self.characters
+    }
+
+    pub fn ends_with_semicolon(self) -> bool {
+        self.ends_with_semicolon
+    }
+}
+
+/// Finds the longest name that a text begins with. It takes the characters after the `&`, one at a time.
+#[derive(Clone, Copy, Debug)]
+pub struct NameMatcher {
+    /// The entries from `low` to before `high` are those that begin with the characters so far.
+    low: usize,
+    high: usize,
+    /// How many characters that is.
+    depth: usize,
+    longest: Option<Match>,
+    ghost within: { high ≤ 2231 },
+}
+
+impl NameMatcher {
+    pub fn new() -> NameMatcher {
+        NameMatcher { low: 0, high: table::COUNT, depth: 0, longest: None }
+    }
+
+    /// Takes the next character, and says whether a longer name is still possible. Once none is, further characters
+    /// change nothing.
+    pub fn push(&mut self, c: char) -> bool {
+        if self.low >= self.high || self.depth >= table::LONGEST || !c.is_ascii() {
+            self.low = self.high;
+            return false;
+        }
+        let byte = c as u8;
+        // The entry that ends here, if there is one, sorts before the longer ones.
+        let first = match name(self.low) {
+            Some(shortest) if shortest.len() <= self.depth => self.low + 1,
+            _ => self.low,
+        };
+        self.low = boundary(first, self.high, self.depth, byte, false);
+        self.high = boundary(self.low, self.high, self.depth, byte, true);
+        self.depth += 1;
+        if self.low >= self.high {
+            return false;
+        }
+        match name(self.low) {
+            Some(shortest) if shortest.len() == self.depth => {
+                self.longest = Some(Match {
+                    length: self.depth,
+                    characters: characters(self.low),
+                    ends_with_semicolon: byte == b';',
+                });
+                self.high - self.low > 1
+            }
+            _ => true,
+        }
+    }
+
+    /// The longest name that the characters so far begin with.
+    pub fn longest(&self) -> Option<Match> {
+        self.longest
+    }
+}
+
+/// What the reference `name` stands for, or None if there is none of that name. The name is given without its `&`, and
+/// with its semicolon: `amp;` and `amp` are both names, `hearts` is none.
+pub fn named(name: &str) -> Option<Characters> {
+    let mut matcher = NameMatcher::new();
+    for c in name.chars() {
+        if !matcher.push(c) {
+            break;
+        }
+    }
+    match matcher.longest() {
+        Some(found) if found.length == name.len() => Some(found.characters),
+        _ => None,
+    }
+}
+
+/// The name of entry `entry`, or None beyond the table's end.
+fn name(entry: usize) -> Option<&'static [u8]> {
+    let start = *table::STARTS.get(entry)?;
+    let end = *table::STARTS.get(entry.checked_add(1)?)?;
+    table::NAMES.get(start as usize..end as usize)
+}
+
+/// The first entry from `low` to before `high` whose byte at `depth` is `byte` or more, or with `beyond` is more than
+/// `byte`; `high` if there is none. These entries' names are longer than `depth`, and sorted by that byte.
+fn boundary(low: usize, high: usize, depth: usize, byte: u8, beyond: bool) -> usize
+    requires { low ≤ high }
+    ensures { (low ≤ result) × (result ≤ high) }
+{
+    let mut a = low;
+    let mut b = high;
+    while a < b {
+        let middle = a + (b - a) / 2;
+        let before = match name(middle) {
+            Some(name) => match name.get(depth) {
+                Some(&at) => at < byte || beyond && at == byte,
+                None => true,
+            },
+            None => false,
+        };
+        if before {
+            a = middle + 1;
+        } else {
+            b = middle;
+        }
+    }
+    a
+}
+
+/// What entry `entry` stands for.
+fn characters(entry: usize) -> Characters
+    requires { entry < 2231 }
+{
+    let second = table::SECOND[entry];
+    Characters { first: table::FIRST[entry], second: if second == '\0' { None } else { Some(second) } }
+}

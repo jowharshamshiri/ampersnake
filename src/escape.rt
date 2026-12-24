@@ -1,0 +1,54 @@
+// Copyright 2026 The ampersnake contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! "Escaping a string", of the HTML Standard's fragment serialization.
+
+/// The reference that stands for `c` in an element's text, or None if `c` stands for itself there.
+pub fn text_escape(c: char) -> Option<&'static str> {
+    match c {
+        '&' => Some("&amp;"),
+        '\u{a0}' => Some("&nbsp;"),
+        '<' => Some("&lt;"),
+        '>' => Some("&gt;"),
+        _ => None,
+    }
+}
+
+/// The reference that stands for `c` in an attribute's value between double quotes, or None if `c` stands for itself there.
+///
+/// This is the HTML Standard's "escaping a string" in attribute mode, for a program that has to write exactly what the Standard's
+/// serialization does. It leaves `'` as it is, and that is the only difference from [`escape_attribute`].
+pub fn attribute_escape(c: char) -> Option<&'static str> {
+    if c == '"' { Some("&quot;") } else { text_escape(c) }
+}
+
+/// `text` as it is written in an element: `&`, `<`, `>` and the no-break space as references.
+///
+/// Not for the text of a `script` or `style` element, where a parser reads no references.
+pub fn escape_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match text_escape(c) {
+            Some(reference) => out.push_str(reference),
+            None => out.push(c),
+        }
+    }
+    out
+}
+
+/// `value` as it is written in a tag, between double or single quotes: `&`, `<`, `>`, `"`, `'` and the no-break space as
+/// references.
+///
+/// The HTML Standard's own serialization, which always writes double quotes, leaves `'` as it is: [`attribute_escape`] does
+/// that. Here `'` is `&#39;`. A value without quotes is not safe either way, since spaces stay.
+pub fn escape_attribute(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for c in value.chars() {
+        let escaped = if c == '\'' { Some("&#39;") } else { attribute_escape(c) };
+        match escaped {
+            Some(reference) => out.push_str(reference),
+            None => out.push(c),
+        }
+    }
+    out
+}

@@ -1,0 +1,26 @@
+-- Copyright 2026 The ampersnake contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.ampersnake.crate.given use names-boundary-given, unescape-numeric-given, unescape-unescape-given
+from RattleGenerated.Prelude use length, ⊤, ◌-◌, ◌≤◌
+
+abbrev pub names-boundary {𝓁} : names-boundary-given {𝓁, _}
+names-boundary = record {
+  loop-a = λ now. (now.args.low ≤ now.a) × (now.a ≤ now.b) × (now.b ≤ now.args.high);
+  loop-a-measure = λ now. now.b - now.a;
+}
+
+abbrev pub unescape-numeric {𝓁} : unescape-numeric-given {𝓁, _}
+unescape-numeric = record {
+  loop-rest = λ now. ⊤;
+  loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub unescape-unescape {𝓁} : unescape-unescape-given {𝓁, _}
+unescape-unescape = record {
+  loop-rest = λ now. ⊤;
+  loop-rest-measure = λ now. length now.rest;
+}

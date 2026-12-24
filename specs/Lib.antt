@@ -1,0 +1,6 @@
+-- Copyright 2026 The ampersnake contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What the functions may do. No contract speaks of a result.
+
+pub mod Allows

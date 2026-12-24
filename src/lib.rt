@@ -1,0 +1,26 @@
+// Copyright 2026 The ampersnake contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! HTML text escaped, and its character references read back as the HTML Standard says.
+//!
+//! [`escape_text`] and [`escape_attribute`] write text so that a parser reads it as text; [`unescape_text`] and
+//! [`unescape_attribute`] read the references in text: `&eacute;`, `&eacute`, `&#233;` and `&#xE9;` are all `é`. A tokenizer
+//! that holds its input in another form finds the longest name with a [`NameMatcher`], and a number's character with
+//! [`numbered`].
+//!
+//! Every function ends, for every input, and does not panic.
+
+#![targets("x86_64-linux")]
+#![total]
+
+mod escape;
+mod names;
+mod table;
+mod unescape;
+
+pub use escape::{attribute_escape, escape_attribute, escape_text, text_escape};
+pub use names::{Characters, LONGEST_NAME, Match, NameMatcher, named};
+pub use unescape::{numbered, unescape_attribute, unescape_text};
+
+#[cfg(test)]
+mod tests;
