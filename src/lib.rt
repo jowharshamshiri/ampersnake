@@ -10,7 +10,7 @@
 //!
 //! Every function ends, for every input, and does not panic.
 
-#![targets("x86_64-linux")]
+#![targets("x86_64-linux", "aarch64-macos")]
 #![total]
 
 mod escape;

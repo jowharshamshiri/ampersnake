@@ -2,7 +2,7 @@
 
 `run.sh` checks that `src/table.rt` is made from the HTML Standard's `entities.json`, and runs ampersnake on every name of that
 file and on html5lib-tests' cases of character references. It fails if a file, the table or a result differs. It needs an
-installed Rattle toolchain 0.3.58.
+installed Rattle toolchain 0.27.376.
 
 | File | Cases run | From |
 |---|---|---|

@@ -3,9 +3,9 @@
 
 module(name = "can.ampersnake")
 
-bazel_dep(name = "rattle", version = "0.3.58")
+bazel_dep(name = "rattle", version = "0.27.376")
 local_path_override(
     module_name = "rattle",
     path = ".rack/toolchain/rattle",
 )
-# rack-generated sha256:7e1d0da240746a2c5f97f5280945d3f0e7eae2cffb789e98e5715b65eb4e077d
+# rack-generated sha256:6271b1b838728799ba8b6ba0ca14b98ea299ea31620ff71c4e8f892f8a09373f

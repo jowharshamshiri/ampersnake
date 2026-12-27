@@ -99,7 +99,7 @@ functions that return a `String` allocate it and nothing else; the others alloca
 
 ## What is proved
 
-`rack build` checks these claims, with Rattle toolchain 0.3.58.
+`rack build` checks these claims, with Rattle toolchain 0.27.376.
 
 | | Claim |
 |---|---|
